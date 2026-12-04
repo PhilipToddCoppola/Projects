@@ -5,6 +5,8 @@ import { drawScope, pickTrack } from './render/radarScope';
 import { attachControls } from './input/controls';
 import { StripBoard } from './ui/strips';
 import { RadioLog } from './ui/radioLog';
+import { AIRLINES } from './sim/callsigns';
+import { createVoiceController, registerTelephony, speakAsPilot, usePilotTts } from './voice/index.ts';
 
 const params = new URLSearchParams(location.search);
 const seed = params.has('seed') ? Number(params.get('seed')) : undefined;
@@ -45,8 +47,51 @@ if (params.has('dev')) {
   });
 }
 
+// Push-to-talk: hold Space (or the MIC button), speak, release.
+for (const a of AIRLINES) registerTelephony(a.telephony, a.code);
+const pttEl = document.getElementById('ptt')!;
+const liveEl = document.getElementById('live')!;
+const sysMsg = (text: string) => radio.add({ time: sim.clock.zulu(), from: 'system', text });
+// Every pilot transmission from the sim (check-ins, readbacks, unable) is spoken.
+sim.onRadio((m) => {
+  if (m.from === 'pilot') speakAsPilot(m.callsign ?? m.text, m.text);
+});
+const voice = createVoiceController({
+  gameSpeaksReadbacks: true,
+  issue: (text) => sim.issue(text),
+  getCallsigns: () => sim.callsigns(),
+  onInterim: (text) => (liveEl.textContent = text),
+  onState: (state, detail) => {
+    pttEl.dataset.state = state;
+    pttEl.textContent =
+      state === 'listening' ? 'MIC · transmitting'
+        : state === 'processing' ? 'MIC · …'
+          : state === 'unsupported' ? 'MIC · needs Chrome, Edge or Safari'
+            : 'MIC · hold Space';
+    if (state !== 'listening') liveEl.textContent = '';
+    if (detail) sysMsg(detail);
+  },
+  onLog: (e) => {
+    // The sim logs what it understood and the pilots' readbacks itself.
+    // Here we only add what it never saw.
+    if (e.kind === 'atc' && !e.callsign) radio.add({ time: sim.clock.zulu(), from: 'controller', text: e.heard });
+    else if (e.kind === 'pilot' && !e.fromGame) radio.add({ time: sim.clock.zulu(), from: 'pilot', text: e.text });
+    else if (e.kind === 'system') sysMsg(e.text);
+  },
+});
+// Inside a claude.ai artifact the page can't open the mic itself; the
+// platform's dictation capability transcribes for us instead.
+const claudeApi = (window as unknown as { claude?: { use(name: string): Promise<unknown> } }).claude;
+if (typeof claudeApi?.use === 'function') {
+  claudeApi.use('dictation').then((d) => { if (d) voice.useDictation(d as Parameters<typeof voice.useDictation>[0]); }, () => {});
+  claudeApi.use('tts').then((t) => { if (t) usePilotTts(t as Parameters<typeof usePilotTts>[0]); }, () => {});
+}
+pttEl.addEventListener('pointerdown', (e) => { e.preventDefault(); pttEl.setPointerCapture(e.pointerId); voice.press(); });
+pttEl.addEventListener('pointerup', () => voice.release());
+pttEl.addEventListener('pointercancel', () => voice.release());
+
 // Exposed for the voice module and for poking at the sim from devtools.
-(window as unknown as { atc: unknown }).atc = { sim, view };
+(window as unknown as { atc: unknown }).atc = { sim, view, voice };
 
 function resize(): void {
   const dpr = window.devicePixelRatio || 1;

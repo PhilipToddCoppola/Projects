@@ -21,6 +21,11 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 #hud button { background: #0e1416; color: var(--green); border: 1px solid #2a4a3a; font: inherit; font-size: 13px;
   padding: 2px 10px; min-height: 28px; cursor: pointer; }
 #hud button:hover { border-color: var(--green); }
+#ptt { color: var(--dim); border: 1px solid var(--line); padding: 0 6px; border-radius: 3px; cursor: pointer; user-select: none; touch-action: none; }
+#ptt[data-state="listening"] { color: #fff; background: #8a1f1f; border-color: #e05050; }
+#ptt[data-state="processing"] { color: #ffcc33; border-color: #ffcc33; }
+#ptt[data-state="unsupported"], #ptt[data-state="error"] { color: #ffcc33; }
+#live { position: absolute; top: 36px; left: 12px; right: 12px; color: #fff; font-style: italic; opacity: .85; min-height: 1.2em; }
 #help { position: absolute; bottom: 8px; left: 12px; right: 12px; color: var(--dim); font-size: 11px; }
 #dev-console { position: absolute; bottom: 28px; left: 12px; }
 #dev-input { width: 340px; background: #000; color: #ffcc33; border: 1px dashed #ffcc33; padding: 4px 6px; font: inherit; }
