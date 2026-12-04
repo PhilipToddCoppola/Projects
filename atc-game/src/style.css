@@ -1,0 +1,52 @@
+:root {
+  color-scheme: dark;
+  --bg: #05090a;
+  --panel: #0e1416;
+  --line: #22302f;
+  --text: #cfe3dc;
+  --dim: #7b918a;
+  --green: #3cf06a;
+  --strip: #e9e2c8;
+  --strip-ink: #1b1b1b;
+  --strip-ifr: #d9e6f5;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font: 13px/1.35 ui-monospace, Menlo, Consolas, monospace; }
+#app { display: grid; grid-template-columns: 1fr 340px; height: 100vh; }
+#scope-wrap { position: relative; overflow: hidden; }
+#scope { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+#hud { position: absolute; top: 10px; left: 12px; display: flex; gap: 14px; color: var(--green); font-size: 15px; }
+#paused { color: #ffcc33; }
+#help { position: absolute; bottom: 8px; left: 12px; right: 12px; color: var(--dim); font-size: 11px; }
+#dev-console { position: absolute; bottom: 28px; left: 12px; }
+#dev-input { width: 340px; background: #000; color: #ffcc33; border: 1px dashed #ffcc33; padding: 4px 6px; font: inherit; }
+#side { display: grid; grid-template-rows: 1fr 240px; border-left: 1px solid var(--line); background: var(--panel); min-height: 0; }
+#side section { overflow-y: auto; padding: 8px 10px; min-height: 0; }
+#side h2 { margin: 0 0 6px; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); }
+#radio-section { border-top: 1px solid var(--line); }
+#radio { list-style: none; margin: 0; padding: 0; }
+#radio li { padding: 2px 0; border-bottom: 1px solid #141c1d; }
+#radio .t { color: var(--dim); margin-right: 6px; }
+#radio .pilot { color: #9fd3ff; }
+#radio .controller { color: var(--green); }
+#radio .system { color: var(--dim); font-style: italic; }
+
+/* Flight progress strips: one per aircraft, paper coloured, with a notes field. */
+.strip { display: grid; grid-template-columns: 116px 1fr; background: var(--strip); color: var(--strip-ink);
+  margin-bottom: 6px; border-left: 6px solid #b9a66a; cursor: pointer; }
+.strip.ifr { background: var(--strip-ifr); border-left-color: #6d8fbf; }
+.strip.selected { outline: 2px solid var(--green); }
+.strip .id { padding: 4px 6px; border-right: 1px solid rgba(0,0,0,.25); }
+.strip .cs { font-weight: bold; font-size: 14px; }
+.strip .meta { font-size: 11px; }
+.strip textarea { border: 0; resize: none; background: transparent; color: #1a3a8a; padding: 4px 6px;
+  font: italic 13px/1.3 "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive; height: 100%; min-height: 48px; }
+.strip textarea:focus { outline: none; background: rgba(255,255,255,.35); }
+.empty { color: var(--dim); font-style: italic; }
+
+@media (max-width: 760px) {
+  #app { grid-template-columns: 1fr; grid-template-rows: 60vh 1fr; height: auto; min-height: 100vh; }
+  #side { border-left: 0; border-top: 1px solid var(--line); grid-template-rows: auto 220px; }
+  #help { display: none; }
+}

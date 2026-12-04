@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Millbrook Approach</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <main id="scope-wrap">
+        <canvas id="scope"></canvas>
+        <div id="hud">
+          <span id="clock">----:--Z</span>
+          <span id="rate">1x</span>
+          <span id="paused" hidden>PAUSED</span>
+        </div>
+        <div id="help">P pause · [ ] sim speed · scroll zoom · drag pan · Home reset · click a target to select</div>
+        <form id="dev-console" hidden>
+          <input id="dev-input" autocomplete="off" placeholder="DEV: N123AB L270 A3000" />
+        </form>
+      </main>
+      <aside id="side">
+        <section id="strips-section">
+          <h2>Flight strips</h2>
+          <div id="strips"></div>
+        </section>
+        <section id="radio-section">
+          <h2>Frequency</h2>
+          <ol id="radio"></ol>
+        </section>
+      </aside>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
