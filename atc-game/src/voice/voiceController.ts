@@ -6,7 +6,7 @@
 import { spokenCallsign } from './callsign.ts';
 import { normalizeSpoken, type NormalizedTransmission } from './normalize.ts';
 import { micKeyDown, micKeyUp, speakAsPilot } from './pilotVoice.ts';
-import { createPushToTalk, type PttState } from './recognition.ts';
+import { createPushToTalk, type DictationApi, type PttState } from './recognition.ts';
 
 /** Matches Simulation#issue in src/sim. */
 export interface IssueResult { ok: boolean; readback?: string; error?: string }
@@ -33,6 +33,8 @@ export interface VoiceControllerOptions {
 }
 
 export interface VoiceController {
+  /** Use the claude.ai artifact dictation capability for speech input. */
+  useDictation(d: DictationApi): void;
   /** Hold-to-talk from an on-screen button. */
   press(): void;
   release(): void;
@@ -101,6 +103,7 @@ export function createVoiceController(opts: VoiceControllerOptions): VoiceContro
   });
 
   return {
+    useDictation: ptt.useDictation,
     press: ptt.press,
     release: ptt.release,
     handleTranscript,

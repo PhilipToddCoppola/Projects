@@ -3,4 +3,4 @@ export type { VoiceController, VoiceControllerOptions, IssueResult, RadioLogEntr
 export { normalizeSpoken } from './normalize.ts';
 export { registerTelephony, spokenCallsign } from './callsign.ts';
 export { speechRecognitionSupported } from './recognition.ts';
-export { speakAsPilot } from './pilotVoice.ts';
+export { speakAsPilot, usePilotTts } from './pilotVoice.ts';

@@ -23,16 +23,27 @@ function isTyping(e: Event): boolean {
 export function attachControls(h: ControlHandlers): void {
   const { clock, view, canvas } = h;
 
+  const togglePause = () => (clock.paused = !clock.paused);
+  const faster = () => {
+    const i = TIME_SCALES.indexOf(clock.timeScale);
+    clock.timeScale = TIME_SCALES[Math.min(TIME_SCALES.length - 1, i + 1)];
+  };
+  const slower = () => {
+    const i = TIME_SCALES.indexOf(clock.timeScale);
+    clock.timeScale = TIME_SCALES[Math.max(0, i - 1)];
+  };
+  document.getElementById('btn-pause')?.addEventListener('click', togglePause);
+  document.getElementById('btn-faster')?.addEventListener('click', faster);
+  document.getElementById('btn-slower')?.addEventListener('click', slower);
+
   window.addEventListener('keydown', (e) => {
     if (isTyping(e)) return;
     if (e.key === 'p' || e.key === 'P') {
-      clock.paused = !clock.paused;
+      togglePause();
     } else if (e.key === ']') {
-      const i = TIME_SCALES.indexOf(clock.timeScale);
-      clock.timeScale = TIME_SCALES[Math.min(TIME_SCALES.length - 1, i + 1)];
+      faster();
     } else if (e.key === '[') {
-      const i = TIME_SCALES.indexOf(clock.timeScale);
-      clock.timeScale = TIME_SCALES[Math.max(0, i - 1)];
+      slower();
     } else if (e.key === 'Home') {
       view.reset();
     } else {

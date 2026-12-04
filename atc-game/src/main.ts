@@ -6,7 +6,7 @@ import { attachControls } from './input/controls';
 import { StripBoard } from './ui/strips';
 import { RadioLog } from './ui/radioLog';
 import { AIRLINES } from './sim/callsigns';
-import { createVoiceController, registerTelephony, speakAsPilot } from './voice/index.ts';
+import { createVoiceController, registerTelephony, speakAsPilot, usePilotTts } from './voice/index.ts';
 
 const params = new URLSearchParams(location.search);
 const seed = params.has('seed') ? Number(params.get('seed')) : undefined;
@@ -20,6 +20,7 @@ const ctx = canvas.getContext('2d')!;
 const clockEl = document.getElementById('clock')!;
 const rateEl = document.getElementById('rate')!;
 const pausedEl = document.getElementById('paused')!;
+const pauseBtn = document.getElementById('btn-pause')!;
 
 const strips = new StripBoard(document.getElementById('strips')!, (cs) => (selected = cs));
 const radio = new RadioLog(document.getElementById('radio') as HTMLOListElement);
@@ -78,6 +79,13 @@ const voice = createVoiceController({
     else if (e.kind === 'system') sysMsg(e.text);
   },
 });
+// Inside a claude.ai artifact the page can't open the mic itself; the
+// platform's dictation capability transcribes for us instead.
+const claudeApi = (window as unknown as { claude?: { use(name: string): Promise<unknown> } }).claude;
+if (typeof claudeApi?.use === 'function') {
+  claudeApi.use('dictation').then((d) => { if (d) voice.useDictation(d as Parameters<typeof voice.useDictation>[0]); }, () => {});
+  claudeApi.use('tts').then((t) => { if (t) usePilotTts(t as Parameters<typeof usePilotTts>[0]); }, () => {});
+}
 pttEl.addEventListener('pointerdown', (e) => { e.preventDefault(); pttEl.setPointerCapture(e.pointerId); voice.press(); });
 pttEl.addEventListener('pointerup', () => voice.release());
 pttEl.addEventListener('pointercancel', () => voice.release());
@@ -107,6 +115,7 @@ function frame(now: number): void {
   clockEl.textContent = sim.clock.zulu();
   rateEl.textContent = `${sim.clock.timeScale}x`;
   pausedEl.hidden = !sim.clock.paused;
+  pauseBtn.textContent = sim.clock.paused ? 'Resume' : 'Pause';
   if (now - lastStripUpdate > 250) {
     strips.update(sim, selected);
     lastStripUpdate = now;
