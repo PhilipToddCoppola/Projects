@@ -27,6 +27,21 @@ if (speechSynthesisSupported()) {
   speechSynthesis.addEventListener?.('voiceschanged', loadVoices);
 }
 
+/**
+ * The claude.ai artifact `tts` capability. When present it is used instead of
+ * the browser's speech synthesis, which may be silent inside the sandbox.
+ */
+export interface TtsApi {
+  speak(text: string, opts?: { voice?: string; rate?: number; language?: string }): Promise<void>;
+  stop(): void;
+}
+let tts: TtsApi | null = null;
+const TTS_VOICES = ['buttery', 'airy', 'glassy', 'rounded'];
+
+export function usePilotTts(api: TtsApi): void {
+  tts = api;
+}
+
 interface Transmission {
   callsign: string;
   text: string;
@@ -49,6 +64,23 @@ function pump() {
     if (micKeyed || speaking) return;
     queue.shift();
     speaking = next;
+    if (tts) {
+      let ttsDone = false;
+      const end = () => {
+        if (ttsDone) return;
+        ttsDone = true;
+        if (speaking === next) speaking = null;
+        next.onEnd?.();
+        pump();
+      };
+      next.onStart?.();
+      tts.speak(next.text, {
+        voice: TTS_VOICES[h % TTS_VOICES.length],
+        rate: 1.1 + ((h >>> 16) % 20) / 100,
+        language: 'en',
+      }).then(end, end);
+      return;
+    }
     const u = new SpeechSynthesisUtterance(next.text);
     if (voices.length) u.voice = voices[h % voices.length];
     u.lang = u.voice?.lang ?? 'en-US';
@@ -71,7 +103,7 @@ function pump() {
 
 /** Queues a pilot transmission in that aircraft's voice. */
 export function speakAsPilot(callsign: string, text: string, handlers: { onStart?(): void; onEnd?(): void } = {}): void {
-  if (!speechSynthesisSupported()) { handlers.onEnd?.(); return; }
+  if (!tts && !speechSynthesisSupported()) { handlers.onEnd?.(); return; }
   queue.push({ callsign, text, ...handlers });
   pump();
 }
@@ -83,11 +115,12 @@ export function speakAsPilot(callsign: string, text: string, handlers: { onStart
 export function micKeyDown(): void {
   micKeyed = true;
   if (timer) { clearTimeout(timer); timer = null; }
-  if (speaking && speechSynthesisSupported()) {
+  if (speaking) {
     const cut = speaking;
     speaking = null;
     queue.unshift({ ...cut, onStart: undefined }); // they say it again
-    speechSynthesis.cancel();
+    if (tts) tts.stop();
+    else if (speechSynthesisSupported()) speechSynthesis.cancel();
   }
 }
 

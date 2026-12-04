@@ -4,9 +4,9 @@
 //              -> pilot reads back with speech synthesis
 
 import { spokenCallsign } from './callsign.ts';
-import { normalizeSpoken, type NormalizedTransmission } from './normalize.ts';
+import { normalizeSpoken, type NormalizedTransmission, type SpokenFix } from './normalize.ts';
 import { micKeyDown, micKeyUp, speakAsPilot } from './pilotVoice.ts';
-import { createPushToTalk, type PttState } from './recognition.ts';
+import { createPushToTalk, type DictationApi, type PttState } from './recognition.ts';
 
 /** Matches Simulation#issue in src/sim. */
 export interface IssueResult { ok: boolean; readback?: string; error?: string }
@@ -20,6 +20,8 @@ export type RadioLogEntry =
 export interface VoiceControllerOptions {
   issue(text: string): IssueResult;
   getCallsigns(): string[];
+  /** Named fixes the controller can send aircraft direct to. */
+  getFixes?(): SpokenFix[];
   onLog?(entry: RadioLogEntry): void;
   onState?(state: PttState, detail?: string): void;
   onInterim?(text: string): void;
@@ -33,6 +35,8 @@ export interface VoiceControllerOptions {
 }
 
 export interface VoiceController {
+  /** Use the claude.ai artifact dictation capability for speech input. */
+  useDictation(d: DictationApi): void;
   /** Hold-to-talk from an on-screen button. */
   press(): void;
   release(): void;
@@ -42,9 +46,9 @@ export interface VoiceController {
 }
 
 /** Picks the recogniser guess that makes the most sense to the game. */
-function pickBest(alternatives: string[], callsigns: string[]): NormalizedTransmission {
+function pickBest(alternatives: string[], callsigns: string[], fixes: SpokenFix[]): NormalizedTransmission {
   const scored = alternatives.map((alt, rank) => {
-    const n = normalizeSpoken(alt, callsigns);
+    const n = normalizeSpoken(alt, callsigns, fixes);
     const score = (n.callsign ? 10 : 0) + n.instructions.length * 3 - n.leftover.length - rank * 0.5;
     return { n, score };
   });
@@ -62,7 +66,7 @@ export function createVoiceController(opts: VoiceControllerOptions): VoiceContro
   const handleTranscript = (input: string | string[]) => {
     const alternatives = (Array.isArray(input) ? input : [input]).filter(a => a.trim());
     if (!alternatives.length) return;
-    const best = pickBest(alternatives, opts.getCallsigns());
+    const best = pickBest(alternatives, opts.getCallsigns(), opts.getFixes?.() ?? []);
     log({ kind: 'atc', heard: alternatives[0], sent: best.text, callsign: best.callsign });
 
     if (!best.callsign) {
@@ -101,6 +105,7 @@ export function createVoiceController(opts: VoiceControllerOptions): VoiceContro
   });
 
   return {
+    useDictation: ptt.useDictation,
     press: ptt.press,
     release: ptt.release,
     handleTranscript,
