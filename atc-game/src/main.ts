@@ -18,6 +18,7 @@ const ctx = canvas.getContext('2d')!;
 const clockEl = document.getElementById('clock')!;
 const rateEl = document.getElementById('rate')!;
 const pausedEl = document.getElementById('paused')!;
+const pauseBtn = document.getElementById('btn-pause')!;
 
 const strips = new StripBoard(document.getElementById('strips')!, (cs) => (selected = cs));
 const radio = new RadioLog(document.getElementById('radio') as HTMLOListElement);
@@ -69,6 +70,7 @@ function frame(now: number): void {
   clockEl.textContent = sim.clock.zulu();
   rateEl.textContent = `${sim.clock.timeScale}x`;
   pausedEl.hidden = !sim.clock.paused;
+  pauseBtn.textContent = sim.clock.paused ? 'Resume' : 'Pause';
   if (now - lastStripUpdate > 250) {
     strips.update(sim, selected);
     lastStripUpdate = now;
