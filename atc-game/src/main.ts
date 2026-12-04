@@ -2,6 +2,7 @@ import { MILLBROOK } from './sim/airport';
 import { Simulation } from './sim/simulation';
 import { ScopeView } from './render/view';
 import { drawScope, pickTrack } from './render/radarScope';
+import { drawGround, pickGround } from './render/groundView';
 import { attachControls } from './input/controls';
 import { StripBoard } from './ui/strips';
 import { RadioLog } from './ui/radioLog';
@@ -11,8 +12,15 @@ import { createVoiceController, registerTelephony, speakAsPilot, usePilotTts } f
 const params = new URLSearchParams(location.search);
 const seed = params.has('seed') ? Number(params.get('seed')) : undefined;
 
-const sim = new Simulation(MILLBROOK, { seed, initialTraffic: 4 });
-const view = new ScopeView();
+// Light traffic for now: two to start (one arrival, one departure), at most three at once.
+// ?traffic=N raises the cap.
+const maxTraffic = params.has('traffic') ? Number(params.get('traffic')) : undefined;
+const sim = new Simulation(MILLBROOK, { seed, initialTraffic: 2, maxTraffic });
+const radarView = new ScopeView();
+// Ground view: about a mile across, centred between the runway and the ramp.
+const groundView = new ScopeView({ center: { x: 0, y: 0.1 }, rangeNm: 0.42, minNm: 0.08, maxNm: 3 });
+let mode: 'radar' | 'ground' = params.get('view') === 'ground' ? 'ground' : 'radar';
+const activeView = () => (mode === 'radar' ? radarView : groundView);
 let selected: string | undefined;
 
 const canvas = document.getElementById('scope') as HTMLCanvasElement;
@@ -21,6 +29,7 @@ const clockEl = document.getElementById('clock')!;
 const rateEl = document.getElementById('rate')!;
 const pausedEl = document.getElementById('paused')!;
 const pauseBtn = document.getElementById('btn-pause')!;
+const viewBtn = document.getElementById('btn-view')!;
 
 const strips = new StripBoard(document.getElementById('strips')!, (cs) => (selected = cs));
 const radio = new RadioLog(document.getElementById('radio') as HTMLOListElement);
@@ -29,9 +38,10 @@ sim.onRadio((m) => radio.add(m));
 
 attachControls({
   clock: sim.clock,
-  view,
+  view: activeView,
   canvas,
-  onPick: (p) => (selected = pickTrack(sim, view, p)),
+  onPick: (p) => (selected = mode === 'radar' ? pickTrack(sim, radarView, p) : pickGround(sim, groundView, p)),
+  onToggleView: () => (mode = mode === 'radar' ? 'ground' : 'radar'),
 });
 
 // Typed commands are a developer tool only (?dev). The player talks to pilots by voice.
@@ -60,6 +70,7 @@ const voice = createVoiceController({
   gameSpeaksReadbacks: true,
   issue: (text) => sim.issue(text),
   getCallsigns: () => sim.callsigns(),
+  getFixes: () => sim.fixNames(),
   onInterim: (text) => (liveEl.textContent = text),
   onState: (state, detail) => {
     pttEl.dataset.state = state;
@@ -91,15 +102,17 @@ pttEl.addEventListener('pointerup', () => voice.release());
 pttEl.addEventListener('pointercancel', () => voice.release());
 
 // Exposed for the voice module and for poking at the sim from devtools.
-(window as unknown as { atc: unknown }).atc = { sim, view, voice };
+(window as unknown as { atc: unknown }).atc = { sim, radarView, groundView, voice };
 
 function resize(): void {
   const dpr = window.devicePixelRatio || 1;
   const r = canvas.getBoundingClientRect();
   canvas.width = Math.round(r.width * dpr);
   canvas.height = Math.round(r.height * dpr);
-  view.width = r.width;
-  view.height = r.height;
+  for (const v of [radarView, groundView]) {
+    v.width = r.width;
+    v.height = r.height;
+  }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 window.addEventListener('resize', resize);
@@ -111,11 +124,16 @@ function frame(now: number): void {
   const dt = Math.min(1, (now - last) / 1000);
   last = now;
   sim.update(dt);
-  drawScope(ctx, sim, view, { selected, nowMs: now });
+  if (mode === 'radar') drawScope(ctx, sim, radarView, { selected, nowMs: now });
+  else drawGround(ctx, sim, groundView, { selected, nowMs: now });
   clockEl.textContent = sim.clock.zulu();
   rateEl.textContent = `${sim.clock.timeScale}x`;
   pausedEl.hidden = !sim.clock.paused;
   pauseBtn.textContent = sim.clock.paused ? 'Resume' : 'Pause';
+  const onGround = sim.aircraft.filter((a) => a.onGround && a.phase !== 'shutdown').length;
+  const label = mode === 'radar' ? `Ground view${onGround ? ` (${onGround})` : ''}` : 'Radar view';
+  if (viewBtn.textContent !== label) viewBtn.textContent = label;
+  viewBtn.classList.toggle('alert', mode === 'radar' && sim.runwayAlert.length > 0);
   if (now - lastStripUpdate > 250) {
     strips.update(sim, selected);
     lastStripUpdate = now;
