@@ -13,7 +13,8 @@ export interface IssueResult { ok: boolean; readback?: string; error?: string }
 
 export type RadioLogEntry =
   | { kind: 'atc'; heard: string; sent: string; callsign: string | null }
-  | { kind: 'pilot'; callsign: string; text: string }
+  /** fromGame: the game already logged this readback itself (e.g. sim.onRadio). */
+  | { kind: 'pilot'; callsign: string; text: string; fromGame: boolean }
   | { kind: 'system'; text: string };
 
 export interface VoiceControllerOptions {
@@ -22,6 +23,11 @@ export interface VoiceControllerOptions {
   onLog?(entry: RadioLogEntry): void;
   onState?(state: PttState, detail?: string): void;
   onInterim?(text: string): void;
+  /**
+   * Set when the game speaks every pilot message itself (see speakAsPilot), so
+   * readbacks returned by issue() are not spoken twice.
+   */
+  gameSpeaksReadbacks?: boolean;
   /** Push-to-talk key, as KeyboardEvent.code. Default "Space". */
   key?: string;
 }
@@ -49,8 +55,8 @@ function pickBest(alternatives: string[], callsigns: string[]): NormalizedTransm
 export function createVoiceController(opts: VoiceControllerOptions): VoiceController {
   const log = (e: RadioLogEntry) => opts.onLog?.(e);
 
-  const pilotSays = (callsign: string, text: string) => {
-    speakAsPilot(callsign, text, { onStart: () => log({ kind: 'pilot', callsign, text }) });
+  const pilotSays = (callsign: string, text: string, fromGame = false) => {
+    speakAsPilot(callsign, text, { onStart: () => log({ kind: 'pilot', callsign, text, fromGame }) });
   };
 
   const handleTranscript = (input: string | string[]) => {
@@ -72,12 +78,13 @@ export function createVoiceController(opts: VoiceControllerOptions): VoiceContro
     }
 
     const result = opts.issue(best.text);
-    if (result.ok && result.readback) {
-      pilotSays(best.callsign, result.readback);
+    if (result.readback) {
+      // Includes "unable" replies, which come back with ok: false.
+      if (!opts.gameSpeaksReadbacks) pilotSays(best.callsign, result.readback, true);
     } else if (result.ok) {
       pilotSays(best.callsign, `Wilco, ${spokenCallsign(best.callsign)}`);
     } else {
-      if (result.error) log({ kind: 'system', text: result.error });
+      if (result.error) log({ kind: 'system', text: `${result.error} (heard "${alternatives[0]}")` });
       pilotSays(best.callsign, `Say again for ${spokenCallsign(best.callsign)}`);
     }
   };

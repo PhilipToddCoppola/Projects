@@ -8,8 +8,7 @@ Commands to pilots are spoken only. Hold **Space** (or the on-screen button), sa
   Handles niner/tree/fife, "flight level", airline names (United → UAL), and short callsigns ("three alpha bravo").
 - `voiceController.ts` sends the text to `sim.issue(text)` and has the pilot read back. Unknown callsign: nobody answers. Not understood: "Say again".
 - `pilotVoice.ts` one voice, pitch and pace per aircraft; pilots wait while you transmit.
-- `radioPanel.ts` transmit indicator, live words and a frequency log. No text box.
 
-Wire it into the game with `setupVoice(container, { issue: t => sim.issue(t), getCallsigns: () => sim.callsigns() })`.
+Wired up in `src/main.ts` with `createVoiceController({ issue: t => sim.issue(t), getCallsigns: () => sim.callsigns() })`; the MIC tag in the scope's top-left shows when you are transmitting. Tests: `npm test`.
 
-`voice-demo.html` tries it without the radar. Tests: `node --test tests/voice.test.ts`.
+From devtools you can run a phrase without a mic: `atc.voice.handleTranscript("skyline one two three climb and maintain four thousand")`.
