@@ -38,6 +38,46 @@ export interface AircraftInit {
   /** Spoken callsign for readbacks, e.g. "November Four Five Two One Kilo". */
   spoken: string;
   flightRule?: 'IFR' | 'VFR';
+  intent?: Intent;
+  phase?: Phase;
+}
+
+/** What the flight wants from us. Shown on the data block and the strip. */
+export type Intent = 'arrival' | 'departure' | 'overflight';
+
+/**
+ * Where the flight is in its life. Ground phases are moved by the simulation
+ * along taxi routes; airborne ones by Aircraft#step.
+ */
+export type Phase =
+  | 'parked' // at the ramp, engines running, waiting for taxi
+  | 'taxi' // following a taxi route
+  | 'holdShort' // stopped at a hold-short line, ready
+  | 'lineup' // on the runway, waiting for takeoff clearance
+  | 'takeoff' // takeoff roll
+  | 'airborne'
+  | 'rollout' // landed, slowing down on the runway
+  | 'clear' // off the runway past the hold line, waiting for taxi
+  | 'shutdown'; // parked after landing, about to leave the game
+
+export const GROUND_PHASES: readonly Phase[] = ['parked', 'taxi', 'holdShort', 'lineup', 'takeoff', 'rollout', 'clear', 'shutdown'];
+
+export interface Approach {
+  runway: string;
+  established: boolean;
+}
+
+export interface Taxi {
+  /** Runway end id ("27") or "RAMP". */
+  dest: string;
+  via: string[];
+  path: string[];
+  /** Index of the next node to reach. */
+  next: number;
+  /** Told to hold position. */
+  holding: boolean;
+  /** Name of the runway exit, for the "clear of the runway" call. */
+  label?: string;
 }
 
 export class Aircraft {
@@ -45,6 +85,30 @@ export class Aircraft {
   readonly spoken: string;
   readonly perf: Performance;
   readonly flightRule: 'IFR' | 'VFR';
+  readonly intent: Intent;
+  phase: Phase;
+  /** Fixes the pilot flies to on their own when nobody gives them a heading. */
+  ownRoute: string[] = [];
+  /** True until the controller gives a heading; then the pilot follows instructions only. */
+  ownNav = true;
+  /** Controller said "proceed direct X". */
+  direct: string | undefined;
+  /** Circling over a fix waiting for further clearance. */
+  holding = false;
+  approach: Approach | undefined;
+  clearedToLand: string | undefined;
+  clearedForTakeoff: string | undefined;
+  lineUpAndWait: string | undefined;
+  taxi: Taxi | undefined;
+  /** Gate fix the flight enters or leaves our airspace by. */
+  entryFix: string | undefined;
+  exitFix: string | undefined;
+  /** Altitude a departure climbs to after takeoff. */
+  initialClimb = 3000;
+  /** Radio calls already made, so pilots don't repeat themselves. */
+  calls = new Set<string>();
+  /** Sim seconds left before a shut-down aircraft is removed. */
+  removeIn = 0;
   pos: Vec2;
   heading: number;
   altitude: number; // feet MSL
@@ -63,6 +127,8 @@ export class Aircraft {
     this.spoken = init.spoken;
     this.perf = perf;
     this.flightRule = init.flightRule ?? 'VFR';
+    this.intent = init.intent ?? 'overflight';
+    this.phase = init.phase ?? 'airborne';
     this.pos = { ...init.pos };
     this.heading = normalizeHeading(init.heading);
     this.altitude = init.altitude;
@@ -75,6 +141,10 @@ export class Aircraft {
 
   get type(): string {
     return this.perf.type;
+  }
+
+  get onGround(): boolean {
+    return GROUND_PHASES.includes(this.phase);
   }
 
   /** Advance the aircraft by `dt` seconds. */

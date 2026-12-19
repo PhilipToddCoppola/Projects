@@ -45,7 +45,21 @@ export interface PushToTalkOptions {
   onKeyDown?(): void;
 }
 
+/**
+ * The claude.ai artifact `dictation` capability. Inside an artifact the page
+ * cannot open the microphone itself, so the platform transcribes for us.
+ */
+export interface DictationApi {
+  start(options?: { language?: string }): Promise<void>;
+  stop(): Promise<void>;
+  onPartial(h: (e: { text: string }) => void): () => void;
+  onFinal(h: (e: { text: string }) => void): () => void;
+  onState(h: (e: { state: string; reason?: string }) => void): () => void;
+}
+
 export interface PushToTalk {
+  /** Switch to the artifact's dictation instead of the Web Speech API. */
+  useDictation(d: DictationApi): void;
   /** Start a transmission (also used by an on-screen button). */
   press(): void;
   /** End the transmission. */
@@ -63,18 +77,50 @@ export function createPushToTalk(opts: PushToTalkOptions): PushToTalk {
   const Ctor = getRecognizerCtor();
   const setState = (s: PttState, d?: string) => opts.onState?.(s, d);
 
-  if (!Ctor) {
-    setState('unsupported', 'This browser has no speech recognition. Use Chrome, Edge or Safari.');
-    return { press() {}, release() {}, destroy() {} };
-  }
-
   let active: Recognizer | null = null;
   let held = false;
+  let dictation: DictationApi | null = null;
+  let dictFinal = '';
+  let dictPartial = '';
+
+  const pressDictation = (d: DictationApi) => {
+    dictFinal = '';
+    dictPartial = '';
+    // Must run synchronously inside the key or pointer event.
+    d.start({ language: opts.lang ?? 'en-US' }).catch((err: { code?: string; message?: string }) => {
+      held = false;
+      if (err?.code === 'stopped') return;
+      const msg = err?.code === 'not_granted'
+        ? 'Microphone access was turned off for this page. Turn on dictation in the page\'s Permissions menu.'
+        : err?.code === 'no_gesture' ? 'Hold Space or the MIC button to talk.'
+          : `Voice input failed: ${err?.code ?? err}`;
+      setState('error', msg);
+    });
+    setState('listening');
+  };
+
+  const releaseDictation = (d: DictationApi) => {
+    setState('processing');
+    d.stop().then(() => {
+      const text = (dictFinal + ' ' + dictPartial).trim();
+      dictFinal = '';
+      dictPartial = '';
+      setState('idle');
+      if (text) opts.onTransmission([text]);
+    }, () => setState('idle'));
+  };
 
   const press = () => {
     if (held) return;
     held = true;
     opts.onKeyDown?.();
+    if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
+    if (dictation) { pressDictation(dictation); return; }
+    if (!Ctor) {
+      held = false;
+      setState('unsupported', 'This browser has no speech recognition. Use Chrome or Edge.');
+      return;
+    }
     // A fresh recogniser per transmission avoids Chrome's "already started"
     // error when the key is tapped again before the last one has finished.
     active?.abort();
@@ -146,6 +192,7 @@ export function createPushToTalk(opts: PushToTalkOptions): PushToTalk {
   const release = () => {
     if (!held) return;
     held = false;
+    if (dictation) { releaseDictation(dictation); return; }
     if (active) {
       setState('processing');
       active.stop();
@@ -168,9 +215,27 @@ export function createPushToTalk(opts: PushToTalkOptions): PushToTalk {
   window.addEventListener('keydown', onDown);
   window.addEventListener('keyup', onUp);
   window.addEventListener('blur', onBlur);
-  setState('idle');
+  setState(Ctor ? 'idle' : 'unsupported');
 
   return {
+    useDictation(d) {
+      dictation = d;
+      d.onFinal(({ text }) => {
+        dictFinal += text;
+        opts.onInterim?.((dictFinal + ' ' + dictPartial).trim());
+      });
+      d.onPartial(({ text }) => {
+        dictPartial = text;
+        opts.onInterim?.((dictFinal + ' ' + dictPartial).trim());
+      });
+      d.onState(({ state, reason }) => {
+        if (state === 'idle' && reason === 'unavailable') {
+          dictation = null;
+          setState(Ctor ? 'idle' : 'unsupported');
+        }
+      });
+      setState('idle');
+    },
     press,
     release,
     destroy() {

@@ -38,10 +38,10 @@ test('spoken phraseology to parser text', () => {
 test('unknown callsign and leftover words', () => {
   const r = normalizeSpoken('november nine nine zulu climb 3000', KNOWN);
   eq(r.callsign, null);
-  const r2 = normalizeSpoken('N123AB cleared to land runway two seven', KNOWN);
+  const r2 = normalizeSpoken('N123AB do a barrel roll', KNOWN);
   eq(r2.callsign, 'N123AB');
   eqDeep(r2.instructions, []);
-  expect(Boolean(r2.leftover.includes('cleared'))).toBe(true);
+  expect(Boolean(r2.leftover.includes('barrel'))).toBe(true);
 });
 
 test('spoken callsign', () => {
@@ -54,4 +54,36 @@ test('game airline telephony', async () => {
   registerTelephony('Skyline', 'SKY');
   eq(norm('skyline three zero two climb and maintain five thousand'), 'SKY302 climb 5000');
   eq(spokenCallsign('SKY302'), 'Skyline Three Zero Two');
+});
+
+const FIXES = [
+  { id: 'CEDAR', say: ['cedar', 'seeder'] },
+  { id: 'MBK', say: ['millbrook', 'mike bravo kilo'] },
+  { id: 'SILOS', say: ['silos', 'silo'] },
+];
+const normF = (s: string) => normalizeSpoken(s, KNOWN, FIXES).text;
+
+test('direct to a fix', () => {
+  eq(normF('November one two three alpha bravo proceed direct cedar'), 'N123AB direct CEDAR');
+  eq(normF('united four five two cleared direct mike bravo kilo descend and maintain three thousand'), 'UAL452 direct MBK, descend 3000');
+  eq(normF('sky three zero two direct seeder'), 'SKY302 direct CEDAR');
+  eq(normF('sky three zero two proceed direct cedor'), 'SKY302 direct CEDAR');
+  eq(normF('sky three zero two direct silo'), 'SKY302 direct SILOS');
+});
+
+test('tower and ground phraseology', () => {
+  eq(normF('November one two three alpha bravo runway two seven cleared to land'), 'N123AB land 27');
+  eq(normF('N123AB cleared to land runway two seven'), 'N123AB land 27');
+  eq(normF('united four five two runway two seven cleared for takeoff'), 'UAL452 takeoff 27');
+  eq(normF('united four five two cleared for takeoff'), 'UAL452 takeoff');
+  eq(normF('sky three zero two cleared visual approach runway two seven'), 'SKY302 approach 27');
+  eq(normF('sky three zero two cleared ILS runway two seven approach'), 'SKY302 approach 27');
+  eq(normF('N123AB runway two seven line up and wait'), 'N123AB lineup 27');
+  eq(normF('N123AB go around'), 'N123AB goaround');
+  eq(normF('November one two three alpha bravo taxi to runway two seven via alpha'), 'N123AB taxi runway 27 via A');
+  eq(normF('N123AB runway two seven taxi via bravo alpha'), 'N123AB taxi runway 27 via B A');
+  eq(normF('N123AB taxi to the ramp via alpha three alpha bravo'), 'N123AB taxi ramp via A3 A B');
+  eq(normF('N123AB taxi to parking'), 'N123AB taxi ramp');
+  eq(normF('N123AB hold position'), 'N123AB hold position');
+  eq(normF('N123AB taxi to runway two seven via alpha hold short runway two seven'), 'N123AB taxi runway 27 via A');
 });

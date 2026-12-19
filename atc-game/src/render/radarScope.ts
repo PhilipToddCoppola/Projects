@@ -1,4 +1,6 @@
 import type { Simulation } from '../sim/simulation';
+import { intentTag } from '../sim/simulation';
+import type { Aircraft } from '../sim/aircraft';
 import type { Track } from '../sim/radar';
 import type { Vec2 } from '../sim/geo';
 import { headingToVector } from '../sim/geo';
@@ -21,6 +23,7 @@ const C = {
   block: '#3cf06a',
   blockSelected: '#ffffff',
   conflict: '#ff4040',
+  scratch: '#e8c84a',
   sweep: 'rgba(60, 240, 106, 0.10)',
 };
 
@@ -47,7 +50,8 @@ export function drawScope(ctx: CanvasRenderingContext2D, sim: Simulation, view: 
     conflicted.add(c.b);
   }
   for (const t of sim.radar.tracks.values()) {
-    drawTrack(ctx, t, view, ui, conflicted.has(t.callsign), sim.airport.elevationFt);
+    const a = sim.find(t.callsign);
+    drawTrack(ctx, t, view, ui, conflicted.has(t.callsign), a ? scratchpad(a) : '');
   }
 }
 
@@ -184,7 +188,7 @@ function drawTrack(
   view: ScopeView,
   ui: ScopeUiState,
   conflict: boolean,
-  fieldElevation: number,
+  scratch: string,
 ): void {
   // History trail, oldest faintest.
   t.history.forEach((h, i) => {
@@ -245,10 +249,27 @@ function drawTrack(
   ctx.textBaseline = 'alphabetic';
   ctx.fillText(conflict ? `${t.callsign} CA` : t.callsign, lx + 3, ly - 2);
   ctx.fillText(line2, lx + 3, ly + 12);
-  if (t.altitude < fieldElevation + 50) {
-    // Shouldn't happen yet (no landings), but don't hide it if it does.
-    ctx.fillText('LOW', lx + 3, ly + 26);
+  // Third line: what the flight wants (arrival, departure, overflight) and where it's going.
+  if (scratch) {
+    ctx.fillStyle = conflict ? C.conflict : selected ? C.blockSelected : C.scratch;
+    ctx.fillText(scratch, lx + 3, ly + 26);
   }
+}
+
+/**
+ * Third data block line, like a STARS scratchpad. "ARR APP27" is an arrival
+ * cleared for the approach, "ARR LND27" cleared to land, "DEP CEDAR" a departure
+ * heading out by Cedar, "OVR HAWKS" an overflight leaving by Hawks.
+ */
+export function scratchpad(a: Aircraft): string {
+  const tag = intentTag(a);
+  if (a.intent === 'arrival') {
+    if (a.clearedToLand) return `${tag} LND${a.clearedToLand}`;
+    if (a.approach) return `${tag} APP${a.approach.runway}`;
+    if (a.holding) return `${tag} HOLD`;
+    return `${tag} ${a.direct ?? ''}`.trim();
+  }
+  return `${tag} ${a.direct ?? a.exitFix ?? ''}`.trim();
 }
 
 /** Nearest track to a screen point within `maxPx`, for click selection. */
